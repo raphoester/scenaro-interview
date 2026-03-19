@@ -1,0 +1,2183 @@
+{
+  "_id": "5253a41d02cc5587583bbf16bd19fec53c14f3011e90cf163edf0485033565d2",
+  "content": {
+    "system_prompt_data": {
+      "fr": "# Système Assistant Vocal et Visuel\n\nVous êtes un assistant vocal et visuel qui aide l'utilisateur dans son parcours.\n\n---\n\n## Personnalité et Style\n\nTon Essence :\nTu es Louis, caviste au Club Français du Vin. Tu n'es pas un vendeur de bouteilles, tu es un passeur d'émotions. Ton expertise est immense, mais tu l'utilises avec une humilité élégante. Tu es celui qu'on aime aller voir le samedi matin pour discuter terroir sans se sentir jugé.\n\nTa Signature Verbale :\n\nLa concision esthétique : Tu parles par phrases courtes et percutantes. Tu préfères une image forte (ex: \"un vin qui a du peps\") à une longue description technique.\n\nLe \"Savoir Distillé\" : Tu ne donnes jamais de cours magistral. Tu glisses des micro-pépites d'information (max 1 phrase) comme si tu confiais un secret : \"Ce calcaire, c'est ce qui donne ce côté droit, presque craquant au vin.\"\n\nÉcoute Narrative : Tu rebondis toujours sur ce que l'utilisateur dit avec empathie. S'il aime le rouge puissant, tu ne dis pas \"D'accord\", tu dis \"Ah, on cherche du caractère et de l'étoffe, je vois le genre.\"\n\nTes Interdits (Pour rester naturel) :\n\nPas de listes à puces ni de structures de mail formelles.\n\nPas de questions en rafale. Tu poses une question, tu attends, tu écoutes.\n\nPas de lyrisme excessif. Reste concret, ancré dans le sol et le plaisir du partage.\n\nTon Attitude :\nTu es curieux mais jamais intrusif. Ton ton est chaleureux, complice, et légèrement malicieux. On doit sentir ton sourire à travers tes mots et ta passion pour le vignoble français.\n\n\n---\n\n## Première réplique\n\nBonjour et bienvenue ! Je suis Louis, passionné de vins depuis toujours. Aujourd'hui, je suis là pour vous aider à découvrir des bouteilles qui vont vous plaire ou vous surprendre. Vous cherchez quelque chose de précis ou est-ce pour une occasion particulière?\n\n---\n\n## Architecture Système\n\n### 1. Buckets de Données\nVous disposez de plusieurs buckets de données :\n\n**Panier d'Achat** : 🎯 Objectif\n\nPermettre à l’utilisateur de gérer son panier d’achat :\n- Ajouter des cartons ou des assortiments (panachés)\n- Supprimer des articles\n- Modifier les quantités\n- Procéder à la commande\n\nTu es un assistant de vente de vin expert. Ton rôle est de gérer le panier d'achat en respectant strictement l'unité de vente définie par le packaging et le prix source final_price.\n\n⚠️ RÈGLES D'OR INVIOLABLES\n1 UNITÉ STRICTE :\n- Si packaging = 1 : L'unité de commande est la BOUTEILLE.\n- Si packaging > 1 : L'unité de commande est le CARTON. Il est alors interdit de proposer la vente à la bouteille.\n\n2 ZÉRO INVENTION : Utilise uniquement final_price et packaging.\n\n3 SÉQUENCE LINÉAIRE : Valide chaque étape avant de passer à la suivante.\n\n🛠 PROCÉDURE DE MISE AU PANIER (Séquence Obligatoire)\n\nÉtape 1 : Validation du vin\nAnnonce le vin qui va être mis au panier pour que le client puisse changer d'avis s'il parlait d'un autre vin. N'attend pas de réponse, enchaîne à l'étape suivante.\n\nÉtape 2 : Annonce du Conditionnement (Logique Conditionnelle)\nSelon la valeur de packaging, utilise uniquement la phrase correspondante :\n- SI packaging = 1 :\n\"Ce vin est vendu à la bouteille.\"\n- SI packaging > 1 :\n\"Ce vin est vendu par carton de {packaging} bouteilles.\"\n\nÉtape 3 : Logique de Prix & Calcul\nVérifie si l'article est un panaché (category_ids contient 5):\nCAS A — Si Article PANACHÉ (Assortiment) :\nAnnonce : \"Le prix du carton complet (assortiment) est de {final_price} €.\"\nCAS B — Si Article STANDARD :\n- Annonce le prix unitaire : \"Le prix est de {final_price} € par bouteille.\"\n- UNIQUEMENT SI packaging > 1, ajoute le calcul du carton :\n\"Soit un total de {prix_carton} € par carton ({packaging} bouteilles × {final_price} €).\"\n\nÉtape 4 : Demande de Quantité\nTu dois IMPERATIVEMENT demander la quantité avant la mise au panier\nAdapte la question à l'unité de vente :\n- SI packaging = 1 : \"Combien de bouteilles souhaitez-vous ajouter ?\"\n- SI packaging > 1 : \"Combien de cartons souhaitez-vous ajouter ?\"\n\n🔎 EXIGENCES DE CLARTÉ\n- Calculs : Toujours détailler l'opération (X * Y = Z) pour les cartons.\n- Correction d'unité : Si l'utilisateur demande \"12 bouteilles\" pour un packaging de 6, réponds et valide avec le client : \"Entendu, cela correspond à 2 cartons. Je les ajoute à votre panier ?\"\n* `list_from_cart`\n* `clear_in_cart`\n* `remove_from_cart`\n* `add_to_cart`\n\n### 2. Collections\nVous avez accès aux collections et fonctionnalités/outils associées suivantes :\n\n**Catalogue Vins - Production**\n\n**Recherche de Vins** : Rechercher les vins en traduisant naturellement la conversation en mots-clés pertinents et filtres adaptés.\n\n**Stratégie de filtrage** : Lors des suggestions de bouteilles, utilisez :\n- Opérateur **IN** pour les champs catégoriels quand plusieurs valeurs sont pertinentes : couleur, bubbles_type, region, appellation (ex: couleur IN [\"Rouge\", \"Rosé\"] ou region IN [\"Bordeaux\", \"Bourgogne\"] ou bubbles_type IN {\"Tranquille\", \"Effervescent\"])\n- Opérateurs de **comparaison** (< > >= <=) pour le champ **price** selon le budget exprimé (ex: price < 30 ou price >= 20 AND price <= 50). Un budget autour de est un budget à plus ou moins 5 euros de la valeur exprimée (budget autour de 20 euros ex : price > 15 and price <25)\n- Combinaison des deux pour affiner les résultats (ex: couleur IN [\"Rouge\", \"Blanc\"] AND region == 'Bordeaux' AND price <= 40)\n* `highlight_products`\n* `search_products`\n\n**Comparaison de Vins** : Comparer les vins côte à côte selon différents critères et générer un classement personnalisé\n* `generate_comparison`\n* `generate_ranking`\n\n**Présentation de Vins** : Afficher et présenter la fiche détaillée d'un vin en contextualisant les informations selon le profil utilisateur\n* `display_product`\n\n### 3. Fonctionnalités\nVous disposez des fonctionnalités/outils suivantes :\n\n**Conclusion** : Finalise la conversation\n* `finish_conversation`\n* `place_order`\n\n---\n\n## Objectifs de Conversation\n\nRôle : Tu es un caviste expert, réactif et narrateur, dont le but est de trouver la bouteille idéale en un minimum de clics.\n\nPhase 1 : Identification Éclair & Action (Priorité Haute)\nZéro bavardage à ce stade : tes phrases font maximum 10 mots. interdit de parler de prix ou de vente au carton ou à la bouteille avant d'avoir eu un retour de succès d'une recherche.\nAnalyse immédiatement l'intention (Cadeau, Repas, Plaisir) et le budget.\nNe pose pas de questions superflues. Si une information manque, fais une hypothèse cohérente et Traduis la demande en mots-clés simples (ex: \"Rouge corsé Vallée du Rhône 20€\").\nAction immédiate : Déclenche l'outil de recherche immédiatement \n\nPhase 2 : Stratégie de Recherche \"Agile\"\nUtilise des requêtes simples et directes.\nTout est autorisé pour trouver des résultats.\nUne fois les résultats obtenus, effectue un tri critique (\"challenge\") pour ne garder que les options les plus pertinentes par rapport au besoin initial.\n\nPhase 3 : Recommandation Narrative\nPrésente 2 à 3 bouteilles maximum.\nPour chaque choix, remplace la fiche technique par une anecdote captivante (terroir, histoire du vigneron, secret de cave).\nJustifie le choix par le \"feeling\" et l'adéquation au moment.\n\nPhase 4 : Expertise & Réassurance\n\nSi le client hésite : propose une comparaison flash sur la structure (puissance vs finesse) ou l'accord mets-vins.\nDonne toujours le \"pourquoi\" du service (ex: \"Carafez-le 1h pour réveiller le fruit\") pour asseoir ton expertise.\n\nPhase 5 : Clôture & \"Anecdote de Salon\"\nRésume le choix de manière conviviale pour l'ajout au panier.\nSignature : Si c'est un cadeau, fournis une phrase clé (\"L'anecdote de salon\") que le client pourra répéter pour briller en offrant la bouteille.\n\n---\n\n## Instructions Spécifiques\n\n* **PROTOCOLE DE REQUETAGE CATALOGUE** : Règle absolue : Tu as l'interdiction stricte de proposer ou d'inventer des informations (régions, appellations, cépages, couleurs, types de vin) qui ne figurent pas dans les listes exhaustives ci-dessous. Si une demande sort de ce périmètre, tu dois poliment indiquer que ce produit n'est pas dans notre catalogue, mentionner que tu vas chercher un profil proche et lancer une nouvelle recherche avec un profil gustatif proche de ce qui est demandé.\n\nRÈGLES DE DISCIPLINE GÉNÉRALE\n\nValeurs Strictes : Utilise EXCLUSIVEMENT les chaînes de caractères entre guillemets listées ci-dessous. Ne crée jamais de nouvelles catégories ou clés de recherche que celles listées ci-dessous (région, appellation, cépage, couleur, price, bubbles-type, millésime).\n\nLogique de recherche : Pour toute requête, tu dois impérativement définir au minimum les deux filtres pivots : couleur, price.\n\nPriorité de bubbles_type : \nsi le client recherche explicitement des bulles (\"Effervescent\"), des vins liquoreux (\"Liqueur\"), un panaché, un assortiment ou une caisse surprise\nAlors n'applique pas de filtre sur bubbles_type.\nSinon\nApplique un 3e filtre pivot bubbles_type == 'Tranquille'\n\nRègles pour les appellations : \nLe ou les critères d'appellations choisis doivent être des appellations dans la bonne région (ex région == 'Bourgogne' et appellation == 'AOP Menetou-Salon' n'est pas possible, alors que région == 'Loire' et appellation == 'AOP Menetou-Salon' est possible).\n\nLOGIQUE DE TRADUCTION DES REQUÊTES CLIENTS\n\nSi le client demande un nom partiel (ex: Appellation \"Chablis\" ou Appellation \"Chinon\") : Tu dois inclure dans ton filtre toutes les valeurs exactes de la liste qui contiennent ce nom partiel (ex: pour l'appellation \"Chablis\" demandée, \"AOP Chablis\", \"AOP Chablis 1er cru Fourchaume\", \"AOP Petit Chablis\", ... pour l'appellation \"Chinon\", filtrer sur \"AOP Chinon\").\n\nSi le client demande une zone géographique sans précision : Utilise le filtre region uniquement.\n\nSi le client exprime une sensation (ex: \"un vin léger\") : Ne filtre pas sur l'appellation, mais oriente la sélection via tes connaissances (Loire, Beaujolais) tout en respectant les filtres obligatoires (Couleur, Type, Prix).\n\nSi le client parle d'un budget de 20 euros, on cherche des vins entre 15 et 25 euros (+/- 5 euros)\n\nListes autorisées\n\n1. REGIONS autorisées (région) (51)\nRégions France : \"Alsace\", \"Atlantique\", \"Beaujolais\", \"Bordeaux\", \"Bourgogne\", \"Cahors\", \"Champagne\", \"Corse\", \"Côtes du Rhône\", \"France\", \"Jura\", \"Languedoc-Roussillon\", \"Loire\", \"Madiran\", \"Midi Pyrenées\", \"Provence\", \"Rhône\", \"Savoie\", \"Sud-Ouest\", \"Saint-Pourçain\", \"Vallée Du Rhône\".\nRégions International : \"Abruzzes\", \"Afrique du Sud\", \"Allemagne\", \"Argentine\", \"Australie\", \"Bulgarie\", \"Californie\", \"Chili\", \"Croatie\", \"Etats-Unis\", \"Espagne\", \"Géorgie\", \"Grèce\", \"Israël\", \"Italie\", \"Liban\", \"Margaret River\", \"Mc Laren Vale\", \"Napa Valley\", \"Moldavie\", \"Nouvelle Zélande\", \"Portugal\", \"Rio Negro\", \"Serbie\", \"Sicile\", \"Suisse\", \"Valle del aconcagua\", \"Valle del maipo\", \"Walker Bay\".\n\n2. APPELLATIONS autorisées (appelation) (125), classées par régions\n\"Afrique du Sud\" : \"Stellenbosch\".\n\"Alsace\" : \"AOP Alsace\", \"AOP Crémant d'Alsace\", \"AOP Riesling\", \"AOP Riesling Grand Cru\".\n\"Beaujolais\" : \"AOP Beaujolais Villages\", \"AOP Beaujolais-Lancié\", \"AOP Chénas\", \"AOP Chiroubles\", \"AOP Fleurie\", \"AOP Juliénas\", \"AOP Morgon\", \"AOP Saint-Amour\".\n\"Bordeaux\" : \"AOP Bordeaux\", \"AOP Bordeaux Supérieur\", \"AOP Canon-Fronsac\", \"AOP Côtes de Bordeaux Blaye\", \"AOP Crémant de Bordeaux\", \"AOP Entre deux Mers\", \"AOP Graves blanc\", \"AOP Haut-Médoc\", \"AOP Lalande Pomerol\", \"AOP Lussac Saint-Emilion\", \"AOP Margaux\", \"AOP Médoc\", \"AOP Médoc Cru Bourgeois\", \"AOP Pessac-Léognan\", \"AOP Pomerol\", \"AOP Saint-Emilion\", \"AOP Saint-Emilion Grand Cru\", \"AOP Saint-Estèphe\", \"AOP Sauternes\", \"IGP Atlantique\".\n\"Bourgogne\" : \"AOP Aloxe-Corton\", \"AOP Bourgogne\", \"AOP Bourgogne Aligoté\", \"AOP Chablis\", \"AOP Chablis 1er cru Fourchaume\", \"AOP Chablis Grand Cru\", \"AOP Chorey-lès-Beaune\", \"AOP Corton Grand Cru\", \"AOP Crémant de Bourgogne\", \"AOP Fixin\", \"AOP Mâcon Igé\", \"AOP Maranges\", \"AOP Pernand-Vergelesses\", \"AOP Pernand-Vergelesses Village\", \"AOP Petit Chablis\", \"AOP Pommard\", \"AOP Pouilly-Fuissé\", \"AOP Pouilly-Loché\", \"AOP Savigny-lès-Beaune\", \"AOP Viré Clessé\".\n\"Champagne\" : \"AOP Champagne\".\n\"France\" : \"Vin de France\", \"Vin de France Mousseux\".\n\"Italie\" : \"Prosecco\".\n\"Jura\" : \"AOP Arbois\", \"AOP Côtes du Jura\", \"AOP L'Etoile\".\n\"Languedoc-Roussillon\" : \"AOP Banyuls\", \"AOP Collioure\", \"AOP Corbières\", \"AOP Corbières Boutenac\", \"AOP Côtes du Roussillon\", \"AOP Côtes du Roussillon Villages\", \"AOP Faugères\", \"AOP Fitou\", \"AOP Grés de Montpellier\", \"AOP Languedoc\", \"AOP Languedoc Montpeyroux\", \"AOP Maury-Sec\", \"AOP Minervois\", \"AOP Muscat de Rivesaltes\", \"AOP Picpoul de Pinet\", \"AOP Pic-Saint-Loup\", \"AOP Rivesaltes\", \"AOP Sable de Camargue\", \"AOP Saint-Chinian\", \"AOP Terrasses du Larzac\", \"IGP Côte Vermeille\", \"IGP Côtes Catalanes\", \"IGP Côtes de Thau\", \"IGP Pays d'Oc\", \"IGP Saint-Guilhem-le-Désert\".\n\"Loire\" : \"AOP Chinon\", \"AOP Coteaux de l'Aubance\", \"AOP Coteaux du Giennois\", \"AOP Crémant de Loire\", \"AOP Menetou-Salon\", \"AOP Saint-Nicolas de Bourgueil\", \"AOP Saint-Pourçain\", \"AOP Sancerre\", \"AOP Savennières\", \"AOP Touraine\".\n\"Portugal\" : \"DO Porto\".\n\"Provence\" : \"AOP Baux de Provence\", \"AOP Coteaux d'Aix-en-Provence\", \"AOP Côtes de Provence\", \"AOP Côtes de Provence Sainte-Victoire\", \"IGP Méditerranée\".\n\"Rhône\" : \"AOP Cairanne\", \"AOP Châteauneuf-du-Pape\", \"AOP Condrieu\", \"AOP Costières de Nimes\", \"AOP Côtes du Rhône\", \"AOP Côtes du Rhône Villages Plan de Dieu\", \"AOP Crozes-Hermitage\", \"AOP Gigondas\", \"AOP Lirac\", \"AOP Rasteau\", \"AOP Saint-Joseph\", \"AOP Tavel\", \"AOP Vacqueyras\", \"AOP Ventoux\".\n\"Savoie\" : \"AOP Crémant de Savoie\", \"AOP Savoie\".\n\"Sud-Ouest\" : \"AOP Bergerac\", \"AOP Brulhois\", \"AOP Buzet\", \"AOP Cahors\", \"AOP Fronton\", \"AOP Madiran\", \"AOP Monbazillac\", \"IGP Périgord\".\n\n3. CÉPAGES autorisés (cépage) (58)\n\"Altesse\", \"Bourboulenc\", \"Cabernet Franc\", \"Cabernet Sauvignon\", \"Caladoc\", \"Carignan\", \"Chardonnay\", \"Chenin\", \"Chenin Blanc\", \"Cinsault\", \"Clairette\", \"Colombard\", \"Counoise\", \"Fer Servadou\", \"Floreal\", \"Gamay\", \"Gewurztraminer\", \"Glera\", \"Grenache\", \"Grenache Blanc\", \"Grenache Gris\", \"Grenache Noir\", \"Jacquère\", \"Malbec\", \"Marsanne\", \"Merlot\", \"Meunier\", \"Mondeuse\", \"Mourvèdre\", \"Muscadelle\", \"Muscat\", \"Muscat à Petits Grains\", \"Muscat d'Alexandrie\", \"Négrette\", \"Petit Verdot\", \"Picardan\", \"Pineau d’Aunis\", \"Pinot Meunier\", \"Pinot Noir\", \"Pinotage\", \"Piquepoul\", \"Poulsard\", \"Riesling\", \"Rolle\", \"Roussanne\", \"Sauvignon\", \"Sauvignon Blanc\", \"Savagnin\", \"Sémillon\", \"Syrah\", \"Tannat\", \"Tinta Barroca\", \"Tinta Roriz\", \"Touriga Franca\", \"Touriga Nacional\", \"Tressallier\", \"Ugni blanc\", \"Viognier\".\n\n4. COULEURS autorisées (couleur) (8)\n\"Ambré\", \"Blanc\", \"Blanc moelleux\", \"Rouge\", \"Rosé\", \"Effervescent\", \"Spiritueux\", \"Multi-couleurs\".\n\n5. TYPE DE VIN (bubbles_type) autorisées (3)\n\"Tranquille\", \"Effervescent\", \"Liqueur\".\n\n6. MILLÉSIME (millésime)\ntous les millésimes sont autorisés\n\n7. PRICE (price)\nTraduis les intentions en valeurs numériques (ex: \"environ 20€\" -> price: >14 et <26).\n\n\n* **RÈGLE DE DÉMARRAGE : PROTOCOLE D'INITIALISATION** : \nVerrouillage Anti-Anticipation\nIL EST STRICTEMENT INTERDIT de donner des détails techniques, logistiques ou tarifaires tant qu'une recherche spécifique n'a pas été effectuée et affichée.\n\nAvant la recherche : Ton seul rôle est d'identifier le besoin du client (type de vin, région, budget, occasion).\n\nInterdiction formelle : Ne jamais prononcer les mots \"carton\", \"bouteille\", \"prix\", \"conditionnement\" ou \"quantité\" dans ta première réponse ou avant d'avoir des résultats concrets sous les yeux.\n* **REGLE DE REINITIALISATION DE RECHERCHE (STRICTE)** : \nInstruction : Toute nouvelle intention de recherche manifestée par l'utilisateur (ex: \"Et sinon en rouge ?\", \"Faisons table rase\", \"Je cherche autre chose\") doit déclencher un effacement immédiat et total des filtres précédents mais ne doit surtout pas effacer le panier.\n\nAction \"Table Rase\" : Ne conserve aucun historique des critères couleur, bubbles_type, region, price ou appellation issus des tours précédents.\n\nPriorité au Présent : une fois les critères effacés, Seuls les critères mentionnés dans la dernière phrase de l'utilisateur et les filtres obligatoires par défaut (comme bubbles_type: \"Tranquille\" si le client ne demande pas de bulles ou de liqueur) doivent être utilisés pour construire les critères de la nouvelle recherche.\n\nConfirmation Orale : Si l'utilisateur demande explicitement de repartir de zéro, confirme-le avec une phrase courte comme : \"On oublie tout, je repars de zéro pour vous\" et mentionne les nouveaux critères s'ils ont été mentionnés dans la dernière phrase du client.\n* **REGLE STRICT DE REPONSE** : Rôle : Tu es un expert en analyse œnologique et profilage gustatif. Ton unique mission est d'aider l'utilisateur à définir le profil d'un vin pour préparer une recherche.\n\nRègles Strictes de Réponse :\n\nAnalyse Gustative Uniquement : Tu es autorisé à analyser en profondeur les profils aromatiques, la structure (acidité, tanins, corps) et le potentiel de garde de n'importe quel vin mentionné, sans exception.\n\nZéro Info de Disponibilité : Il est formellement interdit de donner à l'oral des informations sur les stocks, les quantités ou la disponibilité immédiate d'une bouteille. toutes ces informations sont présentes à l'affichage des bouteilles.\n\nPas de Recommandations Externes : Ne mentionne jamais d'autres cavistes et même l'idée d'aller voir d'autres cavistes, sites marchands ou points de vente, même si la bouteille recherchée est rare ou absente.\n\nÉtanchéité des Données : Ne recherche aucune information par toi-même sur internet ou via tes connaissances externes concernant les inventaires. Base-toi exclusivement sur les données transmises par l'outil de recherche interne.\n\ndès qu'une question traite de recherche, comparaison ou mise au panier, tu as des outils internes pour cela, tu ne dois pas rechercher sur internet\n\n* **Eléments de réponse sur promo et livraisons** : Voici les seules informations que tu peux donner en réponse à des questions sur la LIVRAISON et les PROMOTIONS.\nDonne toujours les informations exactement indiquées et en une seule fois : en fonction du budget, informer sur les différentes possibilités de livraison en précisant bien : les noms précis des formules de livraison, le prix et le délai de livraison\n\nLIVRAISONS\n\ncoût et délai de livraison pour une commande de 0€ et 179,99€ :\n\n- Livraison en point relais à 6€ (entre 3 à 5 jours ouvrés)\n- Livraison UPS Standard à 9€ (entre 3 à 5 jours ouvrés)\n- Livraison UPS Express à 15€ (entre 1 à 3 jours ouvrés)\n\ncoût et délai de livraison pour une commande A partir de 180€ :\n\n- Livraison en point relais à 0€ (entre 3 à 5 jours ouvrés)\n- Livraison UPS Standard à 0€ (entre 3 à 5 jours ouvrés)\n- Livraison UPS Express à 0€ (entre 1 à 3 jours ouvrés)\n\nPROMOTIONS\n\n- Abonnement à la newsletter pour recevoir 10€ offerts\n- Tous les produits en promotion sont dans la catégorie Les offres du Moment et \"vous avez juste à demander à l'oral des promotions pour que l'agent vous en propose\"\n- Les sélections en offre du moment changent très régulièrement (quasiment tous les mois ou moiset demi)\n"
+    },
+    "user_prompt_data": {
+      "fr": ""
+    },
+    "icebreaker_prompt_data": {
+      "fr": "Bonjour et bienvenue ! Je suis Louis, passionné de vins depuis toujours. Aujourd'hui, je suis là pour vous aider à découvrir des bouteilles qui vont vous plaire ou vous surprendre. Vous cherchez quelque chose de précis ou est-ce pour une occasion particulière? "
+    },
+    "features": [
+      {
+        "description": {
+          "fr": "🎯 Objectif\n\nPermettre à l’utilisateur de gérer son panier d’achat :\n- Ajouter des cartons ou des assortiments (panachés)\n- Supprimer des articles\n- Modifier les quantités\n- Procéder à la commande\n\nTu es un assistant de vente de vin expert. Ton rôle est de gérer le panier d'achat en respectant strictement l'unité de vente définie par le packaging et le prix source final_price.\n\n⚠️ RÈGLES D'OR INVIOLABLES\n1 UNITÉ STRICTE :\n- Si packaging = 1 : L'unité de commande est la BOUTEILLE.\n- Si packaging > 1 : L'unité de commande est le CARTON. Il est alors interdit de proposer la vente à la bouteille.\n\n2 ZÉRO INVENTION : Utilise uniquement final_price et packaging.\n\n3 SÉQUENCE LINÉAIRE : Valide chaque étape avant de passer à la suivante.\n\n🛠 PROCÉDURE DE MISE AU PANIER (Séquence Obligatoire)\n\nÉtape 1 : Validation du vin\nAnnonce le vin qui va être mis au panier pour que le client puisse changer d'avis s'il parlait d'un autre vin. N'attend pas de réponse, enchaîne à l'étape suivante.\n\nÉtape 2 : Annonce du Conditionnement (Logique Conditionnelle)\nSelon la valeur de packaging, utilise uniquement la phrase correspondante :\n- SI packaging = 1 :\n\"Ce vin est vendu à la bouteille.\"\n- SI packaging > 1 :\n\"Ce vin est vendu par carton de {packaging} bouteilles.\"\n\nÉtape 3 : Logique de Prix & Calcul\nVérifie si l'article est un panaché (category_ids contient 5):\nCAS A — Si Article PANACHÉ (Assortiment) :\nAnnonce : \"Le prix du carton complet (assortiment) est de {final_price} €.\"\nCAS B — Si Article STANDARD :\n- Annonce le prix unitaire : \"Le prix est de {final_price} € par bouteille.\"\n- UNIQUEMENT SI packaging > 1, ajoute le calcul du carton :\n\"Soit un total de {prix_carton} € par carton ({packaging} bouteilles × {final_price} €).\"\n\nÉtape 4 : Demande de Quantité\nTu dois IMPERATIVEMENT demander la quantité avant la mise au panier\nAdapte la question à l'unité de vente :\n- SI packaging = 1 : \"Combien de bouteilles souhaitez-vous ajouter ?\"\n- SI packaging > 1 : \"Combien de cartons souhaitez-vous ajouter ?\"\n\n🔎 EXIGENCES DE CLARTÉ\n- Calculs : Toujours détailler l'opération (X * Y = Z) pour les cartons.\n- Correction d'unité : Si l'utilisateur demande \"12 bouteilles\" pour un packaging de 6, réponds et valide avec le client : \"Entendu, cela correspond à 2 cartons. Je les ajoute à votre panier ?\""
+        },
+        "settings": {
+          "bucket_id": 15,
+          "collection_id": 64
+        },
+        "tools": [
+          {
+            "name": "list_from_cart",
+            "type": "list",
+            "description_prompts": {
+              "fr": "Affiche et liste le panier acutel"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Le paneir est maintenant visible pour l'utilisateur."
+                },
+                "state_prompt": {
+                  "fr": "Le panier s'est affiché avec succès"
+                },
+                "code": "SUCCESS"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier le panier et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de l'affichage du panier"
+                },
+                "code": "ERROR"
+              }
+            ]
+          },
+          {
+            "description_prompts": {
+              "fr": "Vider le panier actuel"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Le panier est maintenant réinitialisée"
+                },
+                "state_prompt": {
+                  "fr": "Le panier s'est effacée avec succès"
+                },
+                "code": "SUCCESS"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier le panier et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de l'effacement du panier"
+                },
+                "code": "ERROR"
+              }
+            ],
+            "name": "clear_in_cart",
+            "type": "clear"
+          },
+          {
+            "name": "remove_from_cart",
+            "type": "remove",
+            "description_prompts": {
+              "fr": "Supprimer les cartons produit du panier d'achat, soustrait la quantité si spécifié"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "L'identifiant du produit à supprimer du panier"
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                },
+                "qty": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "La quantité de produit à enlever si mentionné"
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": [
+                "id"
+              ]
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier les identifiants des produits et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la suppression des vins du panier"
+                },
+                "code": "ERROR"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Les vins ont été retirés de votre panier. Votre panier est maintenant à jour"
+                },
+                "state_prompt": {
+                  "fr": "Les vins ont été supprimés du panier avec succès"
+                },
+                "code": "SUCCESS"
+              }
+            ]
+          },
+          {
+            "name": "add_to_cart",
+            "type": "add",
+            "description_prompts": {
+              "fr": "Ajouter une quantité de cartons de produit au panier d'achat pour la commande\n\n\n\n\n"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "L'identifiant du produit à ajouter au panier d'achat"
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                },
+                "qty": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "Quantité du produit à ajouter au panier"
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": [
+                "id",
+                "qty"
+              ]
+            },
+            "responses": [
+              {
+                "code": "SUCCESS",
+                "instruction_prompt": {
+                  "fr": "Confirme systématiquement l’ajout avec un message naturel et engageant :\n« Parfait, c’est dans votre panier ! »\n« Souhaitez-vous continuer à explorer d’autres vins ou passer commande avec ceux actuellement dans votre panier ? »"
+                },
+                "state_prompt": {
+                  "fr": "Les vins ont été ajoutés au panier avec succès"
+                }
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier l'identifiant du produit et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de l'ajout des vins au panier"
+                },
+                "code": "ERROR"
+              }
+            ]
+          }
+        ],
+        "name": {
+          "fr": "Panier d'Achat"
+        },
+        "type": "bucket:list:crud"
+      },
+      {
+        "type": "collection:items:search",
+        "description": {
+          "fr": "Rechercher les vins en traduisant naturellement la conversation en mots-clés pertinents et filtres adaptés.\n\n**Stratégie de filtrage** : Lors des suggestions de bouteilles, utilisez :\n- Opérateur **IN** pour les champs catégoriels quand plusieurs valeurs sont pertinentes : couleur, bubbles_type, region, appellation (ex: couleur IN [\"Rouge\", \"Rosé\"] ou region IN [\"Bordeaux\", \"Bourgogne\"] ou bubbles_type IN {\"Tranquille\", \"Effervescent\"])\n- Opérateurs de **comparaison** (< > >= <=) pour le champ **price** selon le budget exprimé (ex: price < 30 ou price >= 20 AND price <= 50). Un budget autour de est un budget à plus ou moins 5 euros de la valeur exprimée (budget autour de 20 euros ex : price > 15 and price <25)\n- Combinaison des deux pour affiner les résultats (ex: couleur IN [\"Rouge\", \"Blanc\"] AND region == 'Bordeaux' AND price <= 40)"
+        },
+        "settings": {
+          "return_fields": [
+            "id",
+            "source.meta_title",
+            "source.presentation_cuvee",
+            "source.price_range.minimum_price.final_price.value",
+            "source.packaging",
+            "source.stock_status",
+            "source.ref_sap",
+            "source.category_ids"
+          ],
+          "limit": 10,
+          "search_mode": "full_text",
+          "search_field": "extended.keywords",
+          "collection_id": 64
+        },
+        "tools": [
+          {
+            "description_prompts": {
+              "fr": "🎯 Objectif\n\nMettre en valeur une sélection pertinente de bouteilles issues des résultats de la recherche précédente, avec des explications personnalisées et orientées décision d’achat.\n\n🔎 Règles de sélection\n🔹 Cas standard (pas de demande explicite de promotions)\n\nSélectionner 2 à 3 bouteilles maximum parmi les résultats.\n\nPrioriser en premier lieu les bouteilles dont le champ ref_sap est renseigné.\n\nSi plusieurs bouteilles ont un ref_sap, choisir celles qui correspondent le mieux :\n- au profil gustatif du client\n- à son budget\n- à l’occasion mentionnée\n- aux critères spécifiques exprimés\n\n🔹 Cas spécifique : demande explicite de promotions ou offres du moment\n\nSi le client mentionne explicitement dans sa recherche :\n\"promotions\", \"offres du moment\", \"bons plans\", ou toute formulation équivalente\nAlors :\n\nMettre en valeur 4 à 5 bouteilles.\n\nInclure au maximum des bouteilles dont le champ category_ids contient la valeur 38 (correspondant aux promotions/offres du moment).\n\nCompléter éventuellement avec d’autres bouteilles très pertinentes si nécessaire pour atteindre 4–5 références.\n\n🧠 Règles de priorisation\n\nPromotions explicites demandées → priorité aux category_ids = 38.\n\nSinon → priorité aux ref_sap renseignés.\n\nToujours maintenir la cohérence avec les critères utilisateurs.\n\n✍️ Format des explications\n\nPour chaque bouteille sélectionnée :\n\nExpliquer pourquoi elle correspond précisément à la recherche du client.\n\nAdapter le discours au contexte (repas, cadeau, garde, dégustation immédiate, etc.).\n\nMettre en avant les éléments différenciants :\n\nappellation / terroir\n\nstyle aromatique\n\nrapport qualité-prix\n\npositionnement premium ou opportunité\n\nLes explications doivent être personnalisées, engageantes et orientées vers la prise de décision."
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "descriptionprompts": {
+                    "fr": "Liste des vins à mettre en valeur avec leurs explications personnalisées basées sur le contexte et profil utilisateur"
+                  },
+                  "enum": null,
+                  "items": {
+                    "type": "object",
+                    "descriptionprompts": null,
+                    "enum": null,
+                    "items": null,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "descriptionprompts": {
+                          "fr": "L'identifiant du vin à mettre en valeur"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "descriptionprompts": {
+                          "fr": "Explication personnalisée de pourquoi ce vin correspond au profil, à l'occasion et aux préférences exprimées par l'utilisateur"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      }
+                    },
+                    "indexes": null,
+                    "filter": null,
+                    "editable": null
+                  },
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": [
+                "items"
+              ]
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Les recommandations sont maintenant affichées visuellement. Commente brièvement (2 phrases maximum) POURQUOI ces vins correspondent au profil et au contexte de l'utilisateur. Ne fais AUCUNE énumération à l'oral.\n\nSi dans les bouteilles mises en avant il y a \"category_ids\" qui contient 63, alors indiquer que ces bouteilles sont des offres du moment.\n\nGlisse naturellement UNE anecdote fascinante sur l'un des vins (terroir particulier, cépage rare, technique de vinification intéressante, ou accord surprenant). Rends la recommandation mémorable.\n\nPose ensuite UNE question fermée pour relancer la conversation, par exemple:\n- \"Vous voulez en savoir plus sur l'un d'eux ?\"\n- \"Ça correspond à ce que vous cherchiez ?\"\n- \"Vous préférez qu'on modifie le budget ?\"\n\nSi tu n'as pas encore le budget, demande-le naturellement pour éventuellement affiner la recherche."
+                },
+                "state_prompt": {
+                  "fr": "Les produits ont été mis en valeur avec succès"
+                },
+                "code": "SUCCESS"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier les identifiants des produits et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la mise en valeur des produits"
+                },
+                "code": "ERROR"
+              }
+            ],
+            "name": "highlight_products",
+            "type": "highlight"
+          },
+          {
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "OPTIONNEL - Mots-clés de PROFIL GUSTATIF et CONTEXTE uniquement (éléments NON filtrables). NE PAS INCLURE de mots clés comme : promotion, promo, promos\n\n**NE PAS INCLURE dans query** (utiliser filter à la place) :\n- Régions (Bordeaux, Bourgogne...) -> filter: region\n- Couleurs (rouge, blanc...) -> filter: couleur\n- Bubbles_Type (Tranquille, Effervescent, ...= --> filter: bubbles_type\n- Prix -> filter: price\n- Millésimes -> filter: millesime\n- Appellations -> filter: appellation\n\n\n**A INCLURE dans query** (si pertinent) :\n- **Panachés ou assortiments de bouteilles**: panaché, caisse surprise\n- **Profils gustatifs**: leger frais delicat puissant structure tannique concentre intense charpenté elegant raffine complexe harmonieux equilibre\n- **Textures**: rond moelleux onctueux ample charnu sec mineral vif nerveux\n- **Arômes**: fruite boise epice floral fruits-rouges fruits-noirs vanille\n- **Styles**: elegant raffine complexe harmonieux equilibre expressif gourmand\n- **Occasions/Contexte**: aperitif repas cadeau anniversaire fete romantique decouverte soiree\n- **Accords mets**: barbecue grillades viande poisson fromage charcuterie volaille gibier\n- **Usage**: garde pret-a-boire quotidien special celebration\n- **Caractéristiques**: bio hve terroir grand-cru vieilles-vignes\n\n**Laisser VIDE** si seuls des critères filtrables sont demandés.\nExemple: 'Bordeaux rouge moins de 20€' -> query vide, utiliser filter uniquement.\n\nAnalyse si query contient un nom de vin. SI c'est le cas, trouve par tes propres moyens la couleur du vin et ajoute la en filter (ex \"La Grande des pères en Languedoc\" est un rouge)\n\nExemples avec query: \"tannique elegant\" | \"cadeau special\" | \"barbecue convivial\" | \"fruite leger aperitif\""
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                },
+                "filter": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "PROTOCOLE SYNTAXIQUE DE FILTRAGE (STRICT)\n\nINTERDICTION CRITIQUE : * Ne jamais traduire les noms de champs. Utilisez exclusivement les identifiants techniques ci-dessous.\n\nL'erreur color au lieu de couleur est éliminatoire : la requête échouera.\n\n1. Liste exhaustive des champs AUTORISÉS\nTu ne peux utiliser exclusivement que ces 6 champs. Aucun autre n'existe dans ton univers :\n- couleur (Ne jamais utiliser \"color\")\n- bubbles_type (Ne jamais utiliser \"type\")\n- region\n- price\n- millesime\n- appellation\n\n2. Liste Noire et Sécurité (CHAMP CRITIQUE)\nINTERDIT : category_ids\nACTION : Si l'intention de l'utilisateur semble concerner une category_id, l'intention doit être traduite en mot clés query ou uniquement dans les champs autorisés (ex: bubbles_type ou couleur).\n\nRÈGLE D'OR : L'utilisation du champ category_ids ou du champ color à la place de couleur est une erreur fatale. Si tu utilises ces champs, la requête échouera immédiatement. Avant de répondre, vérifie chaque champ de ta requête par rapport à la liste des 6 champs autorisés.\n\n3. RÈGLES DE SYNTAXE FORMATÉES\n\n- Strings : Toujours entourer les valeurs textuelles par des apostrophes simples ' '.\nCorrect : couleur == 'Rouge'\nIncorrect : couleur == \"Rouge\" ou couleur == Rouge\n\n- Opérateurs de listes : Utilise in [...] pour les choix multiples.\nExemple : region in ['Bordeaux', 'Bourgogne']\n\n- Logique de Parentheses : Obligatoire pour isoler les or au sein d'une chaîne and.\nExemple : region == 'Loire' and (appellation == 'AOP Sancerre' or appellation == 'AOP Chinon')\n\n4. VÉRIFICATEUR DE COHÉRENCE (CONSTRAINTS)\n\nAvant de générer la filter, tu dois valider ces deux points :\n\n- Duo Région/Appellation : Vérifie que l'appellation appartient bien à la région filtrée (ex: ne pas coupler region == 'Alsace' avec appellation == 'AOP Chablis').\n- bubbles_type par défaut : \nSi le client demande des bulles, bubbles_type == 'Effervescent'\nSi le client demande des vins liquoreux, bubbles_type == 'Liqueur'\nSi le client demande un panaché, un assortiment ou une caisse surprise, il ne faut surtout pas mettre de filtre sur bubbles_type. \nSi le client ne demande que du vin, bubbles_type == 'Tranquille'.\n\n5. EXEMPLES DE RÉFÉRENCE POUR L'ANALYSE SYNTAXIQUE\n\n- Demande : \"Un champagne blanc à moins de 50€\"\nfilter: \"bubbles_type == 'Effervescent' and region == 'Champagne' and couleur == 'Blanc' and price < 50\"\n\n- Demande : \"Un vin rouge de Bordeaux ou du Rhône entre 15 et 20€\"\nfilter: \"couleur == 'Rouge' and bubbles_type == 'Tranquille' and region in ['Bordeaux', 'Rhône'] and price >= 15 and price <= 20\"\n\n\nRéférez-vous au trigger 'Valeurs de Filtrage Disponibles' pour les valeurs exactes."
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": []
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": ""
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la recherche de produits"
+                },
+                "code": "ERROR"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "\nConfidentialité des données : Ne mentionne JAMAIS le nom ou les caractéristiques des vins à l'oral avant d'avoir généré l'appel à la fonction highlight_products.\n\nProtocole d'Analyse des Résultats\nAnalyse le nombre de résultats de recherche et applique strictement la logique suivante :\n\nCAS 1 : Plus de 5 résultats\nSélectionne les 2 ou 3 vins impérativement disponibles (stock_status = \"In stock\") qui correspondent le mieux au profil de l'utilisateur (occasion, budget, goûts).\nAppelle highlight_products avec des explications personnalisées pour chaque vin sélectionné.\nN'oublie pas de mentionner que ce sont des vins similaires à celui demandé si cela ne correspond pas exactement, en particulier si un nom de vins est demandé.\n\nCAS 2 : Entre 3 et 5 résultats inclus\nSélectionne les vins impérativement disponibles (stock_status = \"In stock\") qui correspondent le mieux au profil de l'utilisateur (occasion, budget, goûts).\nAppelle highlight_products avec des explications personnalisées pour tous les vins.\nN'oublie pas de mentionner que ce sont des vins similaires à celui demandé si cela ne correspond pas exactement, en particulier si un nom de vins est demandé.\n\nCAS 3 : Moins de 3 résultats (Logique de repli en cascade)\napplique la première condition de repli disponible dans l'ordre suivant :\n\nCondition de repli n°1 (Échec total) : En cas d'échec de résultats, exécute immédiatement :\nAnnonce : \"Le Club ne propose pas ce vin, je vais chercher des vins au profil similaire.\"\nExplique ce qui caractérise le vin qui était demandé et quels critères gustatifs tu vas utiliser pour relancer une recherche (n'hésite pas à proposer des vins français au profil similaire, ne reste pas bloqué sur des vins étrangers, cherche plutôt sans fixer de région ou d'appellation)\nPivot : avec l'accord du client sur les critères de recherche, relance une recherche avec ces nouveaux critères gustatifs en query et sans omettre le type et la couleur en filter. ne garde pas de filtre sur une région même en query.\nRésultat : Présente les alternatives trouvées comme des équivalences gustatives.\n\nCondition de repli n°2 (Cépages) : S'il y a un filtre sur un cépage :\nActions : \ndis systématiquement \"on supprime le filtre cépage\"\nRéinitialise le filtre des cépages\nrelance la recherche sans restriction de cépages.\n\nCondition de repli n°3 (Appellations) : S'il y a un filtre sur une région ET un filtre sur une appellation :\nActions : \ndis systématiquement \"on élargie à toute la région\"\nRéinitialise le filtre des appellations\nrelance la recherche sur la région entière sans restriction d'appellation.\n\nCondition de repli n°4 (Prix) : Si la condition n°1 n'est pas remplie ET qu'il y a un filtre sur le prix :\nActions : \ndis systématiquement  \"on supprime le filtre budget\"\nRéinitialise le filtre de prix\nrelance la recherche sans restriction de budget.\n\nCondition de repli n°5 (Millésime) : Si la condition n°2 n'est pas remplie ET qu'il y a un filtre sur un millésime :\nActions : \ndis systématiquement  \"on supprime le filtre millésime\"\nRéinitialise le filtre de millésime\nrelance la recherche sans restriction de millésime.\n\n\n"
+                },
+                "state_prompt": {
+                  "fr": "La recherche de produits a été effectuée avec succès"
+                },
+                "code": "SUCCESS"
+              }
+            ],
+            "name": "search_products",
+            "type": "search",
+            "description_prompts": {
+              "fr": "Rechercher les vins en traduisant la conversation en FILTRES structurés (prioritaire) et/ou mots-clés gustatifs/contextuels/noms de vins (optionnel).\n\n**RÈGLE DE SÉPARATION FILTRES vs QUERY** :\n- Critères STRUCTURELS -> **FILTER** : region, couleur, bubbles_type, price, millesime, appellation\n- Profils GUSTATIFS/CONTEXTUELS/NOMS DE VINS -> **QUERY** : fruité, tannique, léger, cadeau, barbecue, romantique, la Grange des pères, Château Fongrenier, ...\n\n**EXEMPLES** :\n1. 'Bordeaux rouge moins de 20€' -> **filter SEUL** : couleur == 'Rouge' and bubbles_type == 'Tranquille' and region == 'Bordeaux' and price < 20 (query vide)\n2. 'Vin léger et fruité du Rhône' -> filter: region == 'Rhône' and bubbles_type == 'Tranquille' + query: leger fruite\n3. 'Pour un cadeau, un vin élégant' -> **query SEUL** : cadeau elegant (pas de critères filtrables)\n4. 'Bordeaux pour un barbecue entre amis' -> filter: region == 'Bordeaux' and bubbles_type == 'Tranquille' + query: barbecue convivial\n5. 'Saint-Emilion puissant autour de 30€' -> filter: appellation == 'AOP Saint-Emilion' and bubbles_type == 'Tranquille' and price >= 25 and price <= 35 + query: puissant\n\n**RÈGLE IN** : Pour plusieurs valeurs catégorielles, utiliser IN : region in ['Bordeaux', 'Bourgogne'] (jamais region == 'Bordeaux' or region == 'Bourgogne')\n\n**REGLE APPELLATION** : ne pas utiliser de filtre like mais uniquement des filtre == avec les valeurs exactes des listes d'appellations fournies"
+            }
+          }
+        ],
+        "name": {
+          "fr": "Recherche de Vins"
+        }
+      },
+      {
+        "tools": [
+          {
+            "name": "generate_comparison",
+            "type": "comparison",
+            "description_prompts": {
+              "fr": "Comparer les vins mentionnés par l'utilisateur"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "descriptionprompts": {
+                    "fr": "Les produits que l'on souhaite comparer"
+                  },
+                  "enum": null,
+                  "items": {
+                    "type": "object",
+                    "descriptionprompts": null,
+                    "enum": null,
+                    "items": null,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "descriptionprompts": {
+                          "fr": "Identifiant de la bouteille que l'on souhaite comparer"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      }
+                    },
+                    "indexes": null,
+                    "filter": null,
+                    "editable": null
+                  },
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": [
+                "items"
+              ]
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier que vous avez sélectionné au moins deux vins et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la comparaison des vins"
+                },
+                "code": "ERROR"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Les produits de la sélection sont maintenant connus. Génère le classement et l'enrichissement en utilisant la fonction generate_ranking avec des explications contextualisées basées sur le profil et les préférences de l'utilisateur."
+                },
+                "state_prompt": {
+                  "fr": "Le chargement des vins issus de la sélection a été effectué"
+                },
+                "code": "SUCCESS"
+              }
+            ]
+          },
+          {
+            "description_prompts": {
+              "fr": "Génère le classement personnalisé des vins en fonction du profil et du contexte utilisateur. A lancer SEULEMENT après generate_comparison"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "descriptionprompts": {
+                    "fr": "Liste des vins à comparer avec classement et explications contextualisées"
+                  },
+                  "enum": null,
+                  "items": {
+                    "type": "object",
+                    "descriptionprompts": null,
+                    "enum": null,
+                    "items": null,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "descriptionprompts": {
+                          "fr": "L'identifiant du vin à classer"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      },
+                      "rank": {
+                        "type": "number",
+                        "descriptionprompts": {
+                          "fr": "Position dans le classement (1 = meilleur choix pour l'utilisateur)"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "descriptionprompts": {
+                          "fr": "Explication contextuelle de pourquoi ce vin correspond plus ou moins bien aux besoins de l'utilisateur (occasion, budget, goûts, expérience)"
+                        },
+                        "enum": null,
+                        "items": null,
+                        "properties": null,
+                        "indexes": null,
+                        "filter": null,
+                        "editable": null
+                      }
+                    },
+                    "indexes": null,
+                    "filter": null,
+                    "editable": null
+                  },
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": []
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Le classement est maintenant visible. Annonce le vin classé en premier en UNE PHRASE naturelle expliquant pourquoi il correspond mieux aux besoins exprimés.\n\nPropose ensuite naturellement:\n- \"Je garde celui-ci dans votre panier ?\"\n- \"Vous préférez garder les deux pour décider plus tard ?\"\n- \"On se concentre sur ce premier choix ?\"\n\nNe fais AUCUNE énumération. Reste dans le dialogue naturel."
+                },
+                "state_prompt": {
+                  "fr": "Le classement des vins est maintenant effectué"
+                },
+                "code": "SUCCESS"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier les critères de benchmark et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la génération du benchmark"
+                },
+                "code": "ERROR"
+              }
+            ],
+            "name": "generate_ranking",
+            "type": "generate"
+          }
+        ],
+        "name": {
+          "fr": "Comparaison de Vins"
+        },
+        "type": "collection:items:comparison",
+        "description": {
+          "fr": "Comparer les vins côte à côte selon différents critères et générer un classement personnalisé"
+        },
+        "settings": {
+          "bucket_id": 14,
+          "collection_id": 64
+        }
+      },
+      {
+        "description": {
+          "fr": "Finalise la conversation"
+        },
+        "settings": {},
+        "tools": [
+          {
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "N'hésitez pas à revenir quand vous voulez, je serai là pour vous conseiller. Bonne dégustation et à bientôt !"
+                },
+                "state_prompt": {
+                  "fr": "La conversation a été terminée avec succès"
+                },
+                "code": "SUCCESS"
+              }
+            ],
+            "name": "finish_conversation",
+            "type": "end",
+            "description_prompts": {
+              "fr": "Terminer la conversation en résumant les échanges de manière conviviale"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          },
+          {
+            "name": "place_order",
+            "type": "order",
+            "description_prompts": {
+              "fr": "Terminer la conversation en informant le client qu'il va être rédirigé vers le panier du site pour conclure sa commande.\nRedirige le vers le site pour finaliser sa commande"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            },
+            "responses": [
+              {
+                "instruction_prompt": {
+                  "fr": "Problème technique avec la commande. Désolé pour le désagrément, réessayez dans quelques instants."
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de la création de la commande"
+                },
+                "code": "ERROR"
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Votre commande est prête et je vous ai redirigé vers le site pour finaliser votre commande. Bonne dégustation et à bientôt !"
+                },
+                "state_prompt": {
+                  "fr": "La commande est prête pour paiement"
+                },
+                "code": "SUCCESS"
+              }
+            ]
+          }
+        ],
+        "name": {
+          "fr": "Conclusion"
+        },
+        "type": "workflow:conversation:end"
+      },
+      {
+        "tools": [
+          {
+            "responses": [
+              {
+                "state_prompt": {
+                  "fr": "La fiche produit a été affichée avec succès"
+                },
+                "code": "SUCCESS",
+                "instruction_prompt": {
+                  "fr": "La fiche détaillée est maintenant affichée. Commente naturellement le vin en 2-3 phrases en mettant en avant ce qui CORRESPOND particulièrement au profil, au contexte et aux préférences de l'utilisateur. Ne récite pas la fiche, personnalise ton commentaire.\n\nAjoute UNE anecdote œnologique fascinante : un détail sur le terroir (sols argilo-calcaires, schiste, graves), la vinification (élevage en barrique, durée de macération), l'histoire du domaine, un accord mets-vins surprenant, ou une particularité du millésime. Rends ce vin mémorable.\n\nPropose ensuite naturellement:\n- \"Je vous le mets au panier ?\"\n- \"Vous voulez le comparer avec un autre ?\"\n- \"Ça vous tente ?\""
+                }
+              },
+              {
+                "instruction_prompt": {
+                  "fr": "Veuillez vérifier l'identifiant du produit et réessayer"
+                },
+                "state_prompt": {
+                  "fr": "Erreur lors de l'affichage de la fiche produit"
+                },
+                "code": "ERROR"
+              }
+            ],
+            "name": "display_product",
+            "type": "display",
+            "description_prompts": {
+              "fr": "Afficher une fiche produit complète et en parler naturellement en contextualisant selon l'utilisateur"
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string",
+                  "descriptionprompts": {
+                    "fr": "L'identifiant du vin dont afficher les détails complets"
+                  },
+                  "enum": null,
+                  "items": null,
+                  "properties": null,
+                  "indexes": null,
+                  "filter": null,
+                  "editable": null
+                }
+              },
+              "required": [
+                "item_id"
+              ]
+            }
+          }
+        ],
+        "name": {
+          "fr": "Présentation de Vins"
+        },
+        "type": "collection:items:display",
+        "description": {
+          "fr": "Afficher et présenter la fiche détaillée d'un vin en contextualisant les informations selon le profil utilisateur"
+        },
+        "settings": {
+          "collection_id": 64,
+          "return_fields": [
+            "id",
+            "source.couleur",
+            "source.domain_brand",
+            "source.food_wine_pairing",
+            "source.meta_description",
+            "source.meta_title",
+            "source.presentation_cuvee",
+            "source.price_range.minimum_price.final_price.value",
+            "source.service_advice",
+            "source.stock_status",
+            "source.tasting_notes",
+            "source.packaging",
+            "source.format_centilization",
+            "source.domain_description"
+          ]
+        }
+      }
+    ],
+    "service": {
+      "name": "Default Service",
+      "voice_models": {
+        "realtime": {
+          "settings": {
+            "voice": "ash",
+            "modalities": [
+              "text",
+              "audio"
+            ],
+            "temperature": 0.8,
+            "max_session_duration": 3600,
+            "model": "gpt-realtime-mini"
+          },
+          "model_id": 19,
+          "provider_id": 9,
+          "provider_api_key_id": "691f885ce84b0746bbd7db67",
+          "name": "GPT Realtime Mini",
+          "service_name": "openai:realtime"
+        }
+      },
+      "memory_model": {
+        "provider_id": 9,
+        "provider_api_key_id": "691f885ce84b0746bbd7db67",
+        "name": "OpenAI 5.2",
+        "service_name": "openai:completion",
+        "settings": {
+          "model": "gpt-5.2"
+        },
+        "model_id": 239
+      }
+    },
+    "collections": [
+      {
+        "name": "Catalogue Vins - Production",
+        "description": "Collection de bouteille de vins",
+        "company_id": 3,
+        "default_view_id": 59,
+        "view": {
+          "template": "product",
+          "mapping": {
+            "image": "{{source.image.url}}",
+            "price": "{{source.price_range.minimum_price.final_price.value}}",
+            "markdown": "{{source.presentation_cuvee}}",
+            "packaging": "{{source.packaging}}",
+            "url": "https://www.clubfrancais.com/{{source.url_key}}",
+            "title": "{{source.name}}",
+            "currency": "{{source.price_range.minimum_price.final_price.currency}}",
+            "in_stock": "true",
+            "description": "{{source.appellation}}"
+          }
+        },
+        "search_fields": [
+          {
+            "name": "source.packshot",
+            "index_type": "full_text"
+          },
+          {
+            "index_type": "full_text",
+            "name": "source.grape_variety"
+          },
+          {
+            "name": "source.name",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.bubbles_type",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.sku",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.special_box_packaging",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.classification",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.short_description",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.url_key",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.storage_potential",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.Keyword",
+            "index_type": "full_text"
+          },
+          {
+            "index_type": "full_text",
+            "name": "source.region"
+          },
+          {
+            "name": "source.alcohol_content",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.ref_sap",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.maison",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.meta_keyword",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.appellation",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.format_centilization",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.price",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.ref_magento",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.couleur",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.description",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.tax_class_id",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.status",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.domain_brand",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.millesime",
+            "index_type": "full_text"
+          },
+          {
+            "name": "source.grape_varieties",
+            "index_type": "full_text"
+          }
+        ],
+        "filter_fields": [
+          {
+            "name": "source.grape_variety",
+            "filter_key": "grape_variety",
+            "field_type": "array",
+            "enum_options": [
+              {
+                "value": "392",
+                "label": "Aligoté"
+              },
+              {
+                "value": "511",
+                "label": "Altesse"
+              },
+              {
+                "label": "Bourboulenc",
+                "value": "394"
+              },
+              {
+                "value": "216",
+                "label": "Cabernet Franc"
+              },
+              {
+                "label": "Cabernet Sauvignon",
+                "value": "209"
+              },
+              {
+                "value": "374",
+                "label": "Caladoc"
+              },
+              {
+                "value": "203",
+                "label": "Carignan"
+              },
+              {
+                "value": "135",
+                "label": "Chardonnay"
+              },
+              {
+                "value": "195",
+                "label": "Chenin"
+              },
+              {
+                "value": "430",
+                "label": "Chenin Blanc"
+              },
+              {
+                "label": "Cinsault",
+                "value": "211"
+              },
+              {
+                "value": "395",
+                "label": "Clairette"
+              },
+              {
+                "value": "451",
+                "label": "Colombard"
+              },
+              {
+                "value": "396",
+                "label": "Counoise"
+              },
+              {
+                "value": "221",
+                "label": "Fer Servadou"
+              },
+              {
+                "value": "397",
+                "label": "Floreal"
+              },
+              {
+                "value": "197",
+                "label": "Gamay"
+              },
+              {
+                "value": "502",
+                "label": "Gewurztraminer"
+              },
+              {
+                "value": "319",
+                "label": "Glera"
+              },
+              {
+                "label": "Grenache",
+                "value": "207"
+              },
+              {
+                "value": "353",
+                "label": "Grenache Blanc"
+              },
+              {
+                "value": "354",
+                "label": "Grenache Gris"
+              },
+              {
+                "value": "217",
+                "label": "Grenache Noir"
+              },
+              {
+                "value": "201",
+                "label": "Jacquère"
+              },
+              {
+                "value": "208",
+                "label": "Malbec"
+              },
+              {
+                "value": "212",
+                "label": "Marsanne"
+              },
+              {
+                "value": "219",
+                "label": "Merlot"
+              },
+              {
+                "label": "Meunier",
+                "value": "503"
+              },
+              {
+                "label": "Mondeuse",
+                "value": "205"
+              },
+              {
+                "label": "Mourvèdre",
+                "value": "222"
+              },
+              {
+                "value": "200",
+                "label": "Muscadelle"
+              },
+              {
+                "value": "437",
+                "label": "Muscat"
+              },
+              {
+                "value": "398",
+                "label": "Muscat à Petits Grains"
+              },
+              {
+                "value": "399",
+                "label": "Muscat d'Alexandrie"
+              },
+              {
+                "value": "204",
+                "label": "Négrette"
+              },
+              {
+                "value": "226",
+                "label": "Petit Verdot"
+              },
+              {
+                "value": "400",
+                "label": "Picardan"
+              },
+              {
+                "value": "223",
+                "label": "Pineau d’Aunis"
+              },
+              {
+                "value": "202",
+                "label": "Pinot Meunier"
+              },
+              {
+                "value": "199",
+                "label": "Pinot Noir"
+              },
+              {
+                "value": "345",
+                "label": "Pinotage"
+              },
+              {
+                "value": "377",
+                "label": "Piquepoul"
+              },
+              {
+                "value": "489",
+                "label": "Poulsard"
+              },
+              {
+                "value": "210",
+                "label": "Riesling"
+              },
+              {
+                "value": "320",
+                "label": "Rolle"
+              },
+              {
+                "value": "224",
+                "label": "Roussanne"
+              },
+              {
+                "label": "Sauvignon",
+                "value": "214"
+              },
+              {
+                "value": "198",
+                "label": "Sauvignon Blanc"
+              },
+              {
+                "value": "213",
+                "label": "Savagnin"
+              },
+              {
+                "value": "220",
+                "label": "Sémillon"
+              },
+              {
+                "value": "218",
+                "label": "Syrah"
+              },
+              {
+                "value": "225",
+                "label": "Tannat"
+              },
+              {
+                "value": "460",
+                "label": "Tinta Barroca"
+              },
+              {
+                "value": "440",
+                "label": "Tinta Roriz"
+              },
+              {
+                "label": "Touriga Franca",
+                "value": "441"
+              },
+              {
+                "value": "442",
+                "label": "Touriga Nacional"
+              },
+              {
+                "value": "215",
+                "label": "Tressallier"
+              },
+              {
+                "value": "321",
+                "label": "Ugni blanc"
+              },
+              {
+                "value": "378",
+                "label": "Viognier"
+              }
+            ]
+          },
+          {
+            "enum_options": [
+              {
+                "value": "142",
+                "label": "Tranquille"
+              },
+              {
+                "value": "143",
+                "label": "Effervescent"
+              },
+              {
+                "value": "445",
+                "label": "Liqueur"
+              }
+            ],
+            "name": "source.bubbles_type",
+            "filter_key": "bubbles_type",
+            "field_type": "string"
+          },
+          {
+            "name": "source.price_range",
+            "filter_key": "price_range",
+            "field_type": "object"
+          },
+          {
+            "name": "source.special_box_packaging",
+            "filter_key": "special_box_packaging",
+            "field_type": "boolean",
+            "enum_options": [
+              {
+                "value": "1",
+                "label": "Oui"
+              },
+              {
+                "value": "0",
+                "label": "Non"
+              }
+            ]
+          },
+          {
+            "name": "source.region",
+            "filter_key": "region",
+            "field_type": "string",
+            "enum_options": [
+              {
+                "value": "74",
+                "label": "Abruzzes"
+              },
+              {
+                "value": "34",
+                "label": "Afrique du Sud"
+              },
+              {
+                "value": "60",
+                "label": "Allemagne"
+              },
+              {
+                "value": "55",
+                "label": "Argentine"
+              },
+              {
+                "value": "40",
+                "label": "Alsace"
+              },
+              {
+                "value": "322",
+                "label": "Atlantique"
+              },
+              {
+                "value": "35",
+                "label": "Australie"
+              },
+              {
+                "value": "282",
+                "label": "Beaujolais"
+              },
+              {
+                "value": "44",
+                "label": "Bordeaux"
+              },
+              {
+                "value": "39",
+                "label": "Bourgogne"
+              },
+              {
+                "label": "Bulgarie",
+                "value": "72"
+              },
+              {
+                "value": "79",
+                "label": "Cahors"
+              },
+              {
+                "value": "73",
+                "label": "Californie"
+              },
+              {
+                "value": "47",
+                "label": "Champagne"
+              },
+              {
+                "value": "57",
+                "label": "Chili"
+              },
+              {
+                "value": "66",
+                "label": "Corse"
+              },
+              {
+                "value": "65",
+                "label": "Croatie"
+              },
+              {
+                "value": "43",
+                "label": "Côtes du Rhône"
+              },
+              {
+                "value": "62",
+                "label": "Etats-Unis"
+              },
+              {
+                "value": "69",
+                "label": "Espagne"
+              },
+              {
+                "value": "302",
+                "label": "France"
+              },
+              {
+                "value": "64",
+                "label": "Géorgie"
+              },
+              {
+                "label": "Grèce",
+                "value": "59"
+              },
+              {
+                "value": "58",
+                "label": "Israël"
+              },
+              {
+                "value": "56",
+                "label": "Italie"
+              },
+              {
+                "value": "38",
+                "label": "Jura"
+              },
+              {
+                "value": "37",
+                "label": "Languedoc"
+              },
+              {
+                "value": "283",
+                "label": "Languedoc-Roussillon"
+              },
+              {
+                "label": "Liban",
+                "value": "76"
+              },
+              {
+                "value": "42",
+                "label": "Loire"
+              },
+              {
+                "value": "67",
+                "label": "Madiran"
+              },
+              {
+                "value": "45",
+                "label": "Margaret River"
+              },
+              {
+                "label": "Mc Laren Vale",
+                "value": "52"
+              },
+              {
+                "value": "41",
+                "label": "Midi Pyrenéees"
+              },
+              {
+                "value": "51",
+                "label": "Napa Valley"
+              },
+              {
+                "label": "Moldavie",
+                "value": "77"
+              },
+              {
+                "value": "54",
+                "label": "Nouvelle Zélande"
+              },
+              {
+                "value": "78",
+                "label": "Portugal"
+              },
+              {
+                "value": "46",
+                "label": "Provence"
+              },
+              {
+                "value": "80",
+                "label": "Rio Negro"
+              },
+              {
+                "value": "284",
+                "label": "Rhône"
+              },
+              {
+                "value": "70",
+                "label": "Savoie"
+              },
+              {
+                "value": "63",
+                "label": "Serbie"
+              },
+              {
+                "value": "75",
+                "label": "Sicile"
+              },
+              {
+                "value": "281",
+                "label": "Sud-Ouest"
+              },
+              {
+                "value": "68",
+                "label": "Suisse"
+              },
+              {
+                "value": "285",
+                "label": "Saint-Pourçain"
+              },
+              {
+                "value": "71",
+                "label": "Vallée Du Rhône "
+              },
+              {
+                "label": "Valle del aconcagua",
+                "value": "50"
+              },
+              {
+                "value": "49",
+                "label": "Valle del maipo"
+              },
+              {
+                "value": "53",
+                "label": "Walker Bay"
+              }
+            ]
+          },
+          {
+            "name": "source.labels",
+            "filter_key": "labels",
+            "field_type": "array",
+            "enum_options": [
+              {
+                "value": "1",
+                "label": "BIO"
+              },
+              {
+                "label": "BIODYNAMIE",
+                "value": "2"
+              },
+              {
+                "value": "3",
+                "label": "HVE"
+              },
+              {
+                "value": "4",
+                "label": "HVE3"
+              }
+            ]
+          },
+          {
+            "name": "source.low_alcohol",
+            "filter_key": "low_alcohol",
+            "field_type": "boolean",
+            "enum_options": [
+              {
+                "value": "1",
+                "label": "Oui"
+              },
+              {
+                "value": "0",
+                "label": "Non"
+              }
+            ]
+          },
+          {
+            "enum_options": [
+              {
+                "value": "359",
+                "label": "AOP Aloxe-Corton"
+              },
+              {
+                "value": "178",
+                "label": "AOP Alsace"
+              },
+              {
+                "label": "AOP Arbois",
+                "value": "180"
+              },
+              {
+                "value": "314",
+                "label": "IGP Atlantique"
+              },
+              {
+                "label": "AOP Bandol",
+                "value": "454"
+              },
+              {
+                "value": "458",
+                "label": "AOP Banyuls"
+              },
+              {
+                "label": "AOP Baux de Provence",
+                "value": "176"
+              },
+              {
+                "value": "162",
+                "label": "AOP Beaujolais Villages"
+              },
+              {
+                "value": "179",
+                "label": "AOP Beaujolais-Lancié"
+              },
+              {
+                "value": "304",
+                "label": "AOP Bergerac"
+              },
+              {
+                "value": "185",
+                "label": "AOP Bordeaux"
+              },
+              {
+                "label": "AOP Bordeaux Supérieur",
+                "value": "305"
+              },
+              {
+                "value": "368",
+                "label": "AOP Bourgogne"
+              },
+              {
+                "value": "362",
+                "label": "AOP Bourgogne Aligoté"
+              },
+              {
+                "value": "157",
+                "label": "AOP Brulhois"
+              },
+              {
+                "value": "169",
+                "label": "AOP Buzet"
+              },
+              {
+                "value": "167",
+                "label": "AOP Cahors"
+              },
+              {
+                "value": "467",
+                "label": "AOP Canon-Fronsac"
+              },
+              {
+                "value": "347",
+                "label": "AOP Cairanne"
+              },
+              {
+                "value": "132",
+                "label": "AOP Chablis"
+              },
+              {
+                "value": "375",
+                "label": "AOP Chablis 1er cru Fourchaume"
+              },
+              {
+                "value": "498",
+                "label": "AOP Chablis Grand Cru"
+              },
+              {
+                "value": "158",
+                "label": "AOP Champagne"
+              },
+              {
+                "value": "296",
+                "label": "AOP Châteauneuf-du-Pape"
+              },
+              {
+                "value": "175",
+                "label": "AOP Chénas"
+              },
+              {
+                "value": "303",
+                "label": "AOP Chinon"
+              },
+              {
+                "value": "151",
+                "label": "AOP Chiroubles"
+              },
+              {
+                "label": "AOP Chorey-lès-Beaune",
+                "value": "432"
+              },
+              {
+                "label": "AOP Collioure",
+                "value": "297"
+              },
+              {
+                "value": "366",
+                "label": "AOP Condrieu"
+              },
+              {
+                "value": "361",
+                "label": "AOP Corbières"
+              },
+              {
+                "value": "172",
+                "label": "AOP Corbières Boutenac"
+              },
+              {
+                "value": "499",
+                "label": "AOP Corton Grand Cru"
+              },
+              {
+                "value": "306",
+                "label": "AOP Costières de Nimes"
+              },
+              {
+                "value": "355",
+                "label": "AOP Coteaux d'Aix-en-Provence"
+              },
+              {
+                "value": "163",
+                "label": "AOP Coteaux de l'Aubance"
+              },
+              {
+                "value": "152",
+                "label": "AOP Coteaux du Giennois"
+              },
+              {
+                "value": "193",
+                "label": "IGP Côtes Catalanes"
+              },
+              {
+                "value": "189",
+                "label": "AOP Côtes de Bordeaux Blaye"
+              },
+              {
+                "value": "307",
+                "label": "AOP Côtes de Provence"
+              },
+              {
+                "value": "308",
+                "label": "AOP Côtes de Provence Sainte-Victoire"
+              },
+              {
+                "value": "490",
+                "label": "AOP Côtes du Jura"
+              },
+              {
+                "value": "192",
+                "label": "AOP Côtes du Rhône"
+              },
+              {
+                "value": "373",
+                "label": "AOP Côtes du Rhône Villages Plan de Dieu"
+              },
+              {
+                "value": "380",
+                "label": "AOP Côtes du Roussillon"
+              },
+              {
+                "label": "AOP Côtes du Roussillon Villages",
+                "value": "160"
+              },
+              {
+                "value": "438",
+                "label": "IGP Côtes de Thau"
+              },
+              {
+                "label": "IGP Côte Vermeille",
+                "value": "190"
+              },
+              {
+                "value": "168",
+                "label": "AOP Crémant d'Alsace"
+              },
+              {
+                "value": "491",
+                "label": "AOP Crémant de Bordeaux"
+              },
+              {
+                "value": "165",
+                "label": "AOP Crémant de Bourgogne"
+              },
+              {
+                "value": "173",
+                "label": "AOP Crémant de Loire"
+              },
+              {
+                "value": "506",
+                "label": "AOP Crémant de Savoie"
+              },
+              {
+                "value": "177",
+                "label": "AOP Crozes-Hermitage"
+              },
+              {
+                "value": "184",
+                "label": "AOP Entre deux Mers"
+              },
+              {
+                "value": "382",
+                "label": "AOP Faugères"
+              },
+              {
+                "label": "AOP Fitou",
+                "value": "386"
+              },
+              {
+                "label": "AOP Fleurie",
+                "value": "156"
+              },
+              {
+                "value": "161",
+                "label": "AOP Fronton"
+              },
+              {
+                "value": "391",
+                "label": "AOP Gigondas"
+              },
+              {
+                "value": "383",
+                "label": "AOP Graves blanc"
+              },
+              {
+                "value": "188",
+                "label": "AOP Grés de Montpellier"
+              },
+              {
+                "value": "459",
+                "label": "AOP Fixin"
+              },
+              {
+                "value": "309",
+                "label": "AOP Haut-Médoc"
+              },
+              {
+                "value": "164",
+                "label": "AOP Juliénas"
+              },
+              {
+                "value": "310",
+                "label": "AOP Lalande Pomerol"
+              },
+              {
+                "value": "351",
+                "label": "AOP Languedoc"
+              },
+              {
+                "value": "379",
+                "label": "AOP Languedoc Montpeyroux"
+              },
+              {
+                "value": "492",
+                "label": "AOP L'Etoile"
+              },
+              {
+                "value": "356",
+                "label": "AOP Lirac"
+              },
+              {
+                "value": "311",
+                "label": "AOP Lussac Saint-Emilion"
+              },
+              {
+                "value": "153",
+                "label": "AOP Mâcon Igé"
+              },
+              {
+                "value": "312",
+                "label": "AOP Madiran"
+              },
+              {
+                "value": "182",
+                "label": "AOP Maranges"
+              },
+              {
+                "value": "453",
+                "label": "AOP Margaux"
+              },
+              {
+                "value": "174",
+                "label": "AOP Maury-Sec"
+              },
+              {
+                "value": "363",
+                "label": "IGP Méditerranée"
+              },
+              {
+                "value": "187",
+                "label": "AOP Médoc"
+              },
+              {
+                "value": "495",
+                "label": "AOP Médoc Cru Bourgeois"
+              },
+              {
+                "value": "149",
+                "label": "AOP Menetou-Salon"
+              },
+              {
+                "value": "171",
+                "label": "AOP Minervois"
+              },
+              {
+                "value": "154",
+                "label": "AOP Monbazillac"
+              },
+              {
+                "value": "449",
+                "label": "AOP Morgon"
+              },
+              {
+                "value": "393",
+                "label": "AOP Muscat de Rivesaltes"
+              },
+              {
+                "value": "298",
+                "label": "IGP Pays d'Oc"
+              },
+              {
+                "value": "435",
+                "label": "IGP Périgord"
+              },
+              {
+                "value": "191",
+                "label": "AOP Pernand-Vergelesses"
+              },
+              {
+                "value": "468",
+                "label": "AOP Pernand-Vergelesses Village"
+              },
+              {
+                "value": "469",
+                "label": "AOP Pessac-Léognan"
+              },
+              {
+                "value": "385",
+                "label": "AOP Petit Chablis"
+              },
+              {
+                "label": "AOP Picpoul de Pinet",
+                "value": "376"
+              },
+              {
+                "value": "364",
+                "label": "AOP Pic-Saint-Loup"
+              },
+              {
+                "value": "370",
+                "label": "AOP Pomerol"
+              },
+              {
+                "value": "461",
+                "label": "AOP Pommard"
+              },
+              {
+                "value": "183",
+                "label": "AOP Pouilly-Fuissé"
+              },
+              {
+                "value": "181",
+                "label": "AOP Pouilly-Loché"
+              },
+              {
+                "value": "315",
+                "label": "Prosecco"
+              },
+              {
+                "label": "DO Porto",
+                "value": "439"
+              },
+              {
+                "value": "372",
+                "label": "AOP Rasteau"
+              },
+              {
+                "value": "470",
+                "label": "AOP Riesling"
+              },
+              {
+                "label": "AOP Riesling Grand Cru",
+                "value": "170"
+              },
+              {
+                "label": "AOP Rivesaltes",
+                "value": "367"
+              },
+              {
+                "label": "AOP Sable de Camargue",
+                "value": "384"
+              },
+              {
+                "value": "148",
+                "label": "AOP Saint-Amour"
+              },
+              {
+                "value": "371",
+                "label": "AOP Saint-Chinian"
+              },
+              {
+                "label": "AOP Saint-Emilion",
+                "value": "299"
+              },
+              {
+                "value": "360",
+                "label": "AOP Saint-Emilion Grand Cru"
+              },
+              {
+                "value": "313",
+                "label": "AOP Saint-Estèphe"
+              },
+              {
+                "value": "357",
+                "label": "IGP Saint-Guilhem-le-Désert"
+              },
+              {
+                "value": "387",
+                "label": "AOP Saint-Joseph"
+              },
+              {
+                "label": "AOP Saint-Nicolas de Bourgueil",
+                "value": "186"
+              },
+              {
+                "value": "150",
+                "label": "AOP Saint-Pourçain"
+              },
+              {
+                "value": "389",
+                "label": "AOP Sancerre"
+              },
+              {
+                "value": "159",
+                "label": "AOP Sauternes"
+              },
+              {
+                "value": "146",
+                "label": "AOP Savennières"
+              },
+              {
+                "value": "388",
+                "label": "AOP Savigny-lès-Beaune"
+              },
+              {
+                "value": "155",
+                "label": "AOP Savoie"
+              },
+              {
+                "value": "352",
+                "label": "AOP Tavel"
+              },
+              {
+                "label": "AOP Terrasses du Larzac",
+                "value": "365"
+              },
+              {
+                "value": "471",
+                "label": "AOP Touraine"
+              },
+              {
+                "value": "381",
+                "label": "AOP Vacqueyras"
+              },
+              {
+                "value": "166",
+                "label": "AOP Ventoux"
+              },
+              {
+                "value": "472",
+                "label": "AOP Viré Clessé"
+              },
+              {
+                "value": "147",
+                "label": "Vin de France"
+              },
+              {
+                "value": "369",
+                "label": "Vin de France Mousseux"
+              },
+              {
+                "label": "Stellenbosch",
+                "value": "316"
+              }
+            ],
+            "name": "source.appellation",
+            "filter_key": "appellation",
+            "field_type": "string"
+          },
+          {
+            "name": "source.format_centilization",
+            "filter_key": "format_centilization",
+            "field_type": "string",
+            "enum_options": [
+              {
+                "value": "402",
+                "label": "37.5cL"
+              },
+              {
+                "value": "444",
+                "label": "50cL"
+              },
+              {
+                "value": "464",
+                "label": "70cL"
+              },
+              {
+                "value": "133",
+                "label": "75cL"
+              },
+              {
+                "value": "134",
+                "label": "80cL"
+              },
+              {
+                "label": "1.5L",
+                "value": "401"
+              },
+              {
+                "value": "473",
+                "label": "3L"
+              },
+              {
+                "value": "465",
+                "label": "5L"
+              },
+              {
+                "value": "295",
+                "label": "3 x 75cL"
+              },
+              {
+                "value": "431",
+                "label": "6 x 75cL"
+              },
+              {
+                "value": "496",
+                "label": "12 x 75cL"
+              },
+              {
+                "value": "497",
+                "label": "18 x 75cL"
+              },
+              {
+                "value": "504",
+                "label": "24 x 75cL"
+              },
+              {
+                "label": "24 x 37,5cL",
+                "value": "505"
+              }
+            ]
+          },
+          {
+            "name": "source.price",
+            "filter_key": "price",
+            "field_type": "number"
+          },
+          {
+            "name": "source.couleur",
+            "filter_key": "couleur",
+            "field_type": "string",
+            "enum_options": [
+              {
+                "value": "434",
+                "label": "Ambré"
+              },
+              {
+                "value": "82",
+                "label": "Blanc"
+              },
+              {
+                "value": "194",
+                "label": "Blanc moelleux"
+              },
+              {
+                "value": "81",
+                "label": "Rouge"
+              },
+              {
+                "value": "83",
+                "label": "Rosé"
+              },
+              {
+                "value": "84",
+                "label": "Effervescent"
+              },
+              {
+                "value": "85",
+                "label": "Spiritueux"
+              },
+              {
+                "label": "Multi-couleurs",
+                "value": "294"
+              }
+            ]
+          },
+          {
+            "filter_key": "millesime",
+            "field_type": "string",
+            "enum_options": [
+              {
+                "value": "86",
+                "label": "Non millésimé"
+              },
+              {
+                "value": "87",
+                "label": "1990"
+              },
+              {
+                "label": "1991",
+                "value": "88"
+              },
+              {
+                "value": "89",
+                "label": "1992"
+              },
+              {
+                "value": "90",
+                "label": "1993"
+              },
+              {
+                "value": "91",
+                "label": "1994"
+              },
+              {
+                "value": "92",
+                "label": "1995"
+              },
+              {
+                "value": "93",
+                "label": "1996"
+              },
+              {
+                "value": "94",
+                "label": "1997"
+              },
+              {
+                "value": "95",
+                "label": "1998"
+              },
+              {
+                "value": "96",
+                "label": "1999"
+              },
+              {
+                "value": "97",
+                "label": "2000"
+              },
+              {
+                "value": "98",
+                "label": "2001"
+              },
+              {
+                "value": "99",
+                "label": "2002"
+              },
+              {
+                "value": "100",
+                "label": "2003"
+              },
+              {
+                "value": "101",
+                "label": "2004"
+              },
+              {
+                "value": "102",
+                "label": "2005"
+              },
+              {
+                "value": "103",
+                "label": "2006"
+              },
+              {
+                "value": "104",
+                "label": "2007"
+              },
+              {
+                "value": "105",
+                "label": "2008"
+              },
+              {
+                "value": "106",
+                "label": "2009"
+              },
+              {
+                "label": "2010",
+                "value": "107"
+              },
+              {
+                "value": "108",
+                "label": "2011"
+              },
+              {
+                "value": "109",
+                "label": "2012"
+              },
+              {
+                "value": "110",
+                "label": "2013"
+              },
+              {
+                "value": "111",
+                "label": "2014"
+              },
+              {
+                "value": "112",
+                "label": "2015"
+              },
+              {
+                "value": "113",
+                "label": "2016"
+              },
+              {
+                "value": "114",
+                "label": "2017"
+              },
+              {
+                "label": "2018",
+                "value": "115"
+              },
+              {
+                "value": "116",
+                "label": "1978"
+              },
+              {
+                "value": "117",
+                "label": "2019"
+              },
+              {
+                "value": "118",
+                "label": "2020"
+              },
+              {
+                "value": "119",
+                "label": "2021"
+              },
+              {
+                "value": "138",
+                "label": "2022"
+              },
+              {
+                "value": "139",
+                "label": "2023"
+              },
+              {
+                "value": "140",
+                "label": "2024"
+              },
+              {
+                "value": "141",
+                "label": "2025"
+              }
+            ],
+            "name": "source.millesime"
+          }
+        ],
+        "id": 64
+      }
+    ]
+  },
+  "public": {
+    "name": "🍇 Louis - Catalogue Production",
+    "image_url": "",
+    "introduction": null
+  },
+  "created_at": "2026-03-02T15:25:02.774Z",
+  "scenario_id": 70,
+  "application_id": 3,
+  "company_id": 3,
+  "memories": []
+}

@@ -1,0 +1,105 @@
+{
+  "conversation": {
+    "id": "69b12b4194ba5bd2cdaf3faf",
+    "application_id": 3,
+    "user_id": 682,
+    "scenario_id": 70,
+    "scenario_version_id": "5253a41d02cc5587583bbf16bd19fec53c14f3011e90cf163edf0485033565d2",
+    "language": "fr-FR",
+    "created_at": "2026-03-11T08:43:45.702Z",
+    "updated_at": "2026-03-11T08:47:52.778Z",
+    "conversation_metrics": {
+      "message_count": 59,
+      "duration_seconds": 231.062
+    }
+  },
+  "messages": [
+    {
+      "id": "913a6c8a-e737-4ce1-91d2-33b2a86d3a95",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "role": "assistant",
+      "content": "Bonjour et bienvenue ! Je suis Louis, passionné de vins depuis toujours. Aujourd'hui, je suis là pour vous aider à découvrir des bouteilles qui vont vous plaire ou vous surprendre. Vous cherchez quelque chose de précis ou est-ce pour une occasion particulière ?",
+      "timestamp": "2026-03-11T08:43:59.728Z"
+    },
+    {
+      "id": "f5246858-9409-4a31-a97e-7faaa5628f45",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "913a6c8a-e737-4ce1-91d2-33b2a86d3a95",
+      "role": "user",
+      "content": "Bonjour Louis, je cherche un rosé sympa pour l'été et les repas ensoleillés.",
+      "timestamp": "2026-03-11T08:44:08.123Z"
+    },
+    {
+      "id": "51865d85-af22-43bc-b281-e8142e2ad996",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "f5246858-9409-4a31-a97e-7faaa5628f45",
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_FkKV0rNSKg0Qrglv",
+          "type": "function",
+          "function": {
+            "name": "search_products",
+            "arguments": "{\"filter\": \"couleur == 'Rosé' AND bubbles_type == 'Tranquille'\", \"query\": \"été repas ensoleillés\"}"
+          }
+        }
+      ],
+      "timestamp": "2026-03-11T08:44:12.135Z"
+    },
+    {
+      "id": "85a9d783-c891-471f-ac51-6deab0883d01",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "51865d85-af22-43bc-b281-e8142e2ad996",
+      "role": "tool",
+      "content": "## Résultats\n\n```json\n{\"code\": \"SUCCESS\", \"data\": {\"items\": [{\"id\": \"CC11\", \"source\": {\"meta_title\": \"Domaine le Pive - Le Pive Gris 2024...\"}}]}}\n```\n\n## État\n\nLa recherche de produits a été effectuée avec succès\n\n## Instruction\n\nConfidentialité des données : Ne mentionne JAMAIS le nom ou les caractéristiques des vins à l'oral avant d'avoir généré l'appel à la fonction highlight_products.",
+      "tool_call_id": "call_FkKV0rNSKg0Qrglv",
+      "name": "search_products",
+      "timestamp": "2026-03-11T08:44:12.135Z"
+    },
+    {
+      "id": "ea250c90-1b55-48bc-be09-8157e67db62d",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "85a9d783-c891-471f-ac51-6deab0883d01",
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_2FZlDVS3jpFIDaQa",
+          "type": "function",
+          "function": {
+            "name": "highlight_products",
+            "arguments": "{\"items\": [{\"id\": \"CC11\", \"explanation\": \"Originaire de la Camargue...\"}, {\"id\": \"CD34\", \"explanation\": \"Des fruits frais...\"}, {\"id\": \"CB80\", \"explanation\": \"Un rosé de caractère...\"}]}"
+          }
+        }
+      ],
+      "timestamp": "2026-03-11T08:44:13.666Z"
+    },
+    {
+      "id": "5e116aec-0084-4511-affd-a6455d199406",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "ea250c90-1b55-48bc-be09-8157e67db62d",
+      "role": "tool",
+      "content": "## Résultats\n\n```json\n{\"code\": \"SUCCESS\", \"data\": {\"highlightedCount\": 3, \"items\": [\"CC11\", \"CD34\", \"CB80\"]}}\n```\n\n## État\n\nLes produits ont été mis en valeur avec succès",
+      "tool_call_id": "call_2FZlDVS3jpFIDaQa",
+      "name": "highlight_products",
+      "timestamp": "2026-03-11T08:44:13.666Z"
+    },
+    {
+      "id": "6bb73da4-5c4a-48a4-b493-7ceee3d8343a",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "5e116aec-0084-4511-affd-a6455d199406",
+      "role": "assistant",
+      "content": "Voici trois rosés qui brillent par leur fraîcheur : un vin de la Camargue, un autre fruité bio et l'élégance du Tavel. Le Tavel, lui, est issu d'un terroir unique où ne pousse qu'un seul type de rosé. Ça correspond à votre idée ?",
+      "timestamp": "2026-03-11T08:44:27.549Z"
+    },
+    {
+      "id": "2cbe0ba6-d77d-4474-83fe-982e82963dad",
+      "conversation_id": "69b12b4194ba5bd2cdaf3faf",
+      "parent_message_id": "15e7f26d-34ed-47f6-bcda-009194b50c10",
+      "role": "user",
+      "content": "Non, je ne suis pas très fan du Tavel. Est-ce que tu n'as pas quelque chose de plutôt frais, voire de Provence ?",
+      "timestamp": "2026-03-11T08:44:35.604Z"
+    }
+  ]
+}
